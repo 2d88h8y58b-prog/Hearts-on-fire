@@ -161,7 +161,7 @@ details.host summary{cursor:pointer;min-height:48px;display:flex;align-items:cen
   <div id="board"></div>
   <div id="host"></div>
 </div></main>
-<p class="note" style="text-align:center;padding:0 0 28px;margin:0">Version 26/11 kl. 11:41</p>
+<p class="note" style="text-align:center;padding:0 0 28px;margin:0">Version blandad ordning</p>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -660,12 +660,14 @@ async function newRound(){
   try{await db.doc('game/state').update({round:G.round+1,phase:'submit',label})}catch(e){say('hMsg','Fel: '+(e?.message||e),'err')}
 }
 
+// Fast ordning per omgång. Beror bara på omgångsnummer och låtens id, aldrig på inlämningstid.
+function songOrder(id,round){let h=2166136261;for(const c of round+':'+id){h^=c.codePointAt(0);h=Math.imul(h,16777619)>>>0}return h}
 function watchSongs(){
   checkAutoOpen();
   if(curRk===rk())return;curRk=rk();
   if(unSongs)unSongs();songs=[];
   if(!G)return;
-  unSongs=db.collection('songs').where('round','==',G.round).onSnapshot(s=>{songs=s.docs.map(d=>({id:d.id,...d.data()}));renderAll()},e=>say('hMsg','Låtar: '+e.message,'err'));
+  unSongs=db.collection('songs').where('round','==',G.round).onSnapshot(s=>{songs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>songOrder(a.id,G?.round)-songOrder(b.id,G?.round)||(a.id<b.id?-1:1));renderAll()},e=>say('hMsg','Låtar: '+e.message,'err'));
   if(unProg)unProg();prog={};
   unProg=db.doc(progPath()).onSnapshot(s=>{prog=s.data()||{};renderProg();renderHost()},()=>{});
   if(unGiss)unGiss();gByName={};
@@ -698,7 +700,7 @@ function gateBtn(id,label,kind){
   if(!st.missing.length)return `<button id="${id}">${label}</button>`;
   return `<button id="${id}" disabled>${label}</button>
     <button class="alt" id="${id}Any">${kind==='inl'?'Öppna gissning ändå':'Avslöja ändå'}</button>
-    <p class="note gateNote">Låst tills alla är klara. Väntar på ${st.missing.length}: ${esc(st.missing.join(', '))}</p>`;
+    <p class="note gateNote">Låst tills alla är klara. Väntar på ${st.missing.length}${kind==='inl'?' till':': '+esc(st.missing.join(', '))}</p>`;
 }
 function renderProg(){
   const el=$('prog');if(!el)return;
@@ -707,7 +709,7 @@ function renderProg(){
   const {done,all,n,tot}=progStat(kind),pct=tot?Math.round(100*n/tot):0;
   el.innerHTML=`<div class="panel prog"><div class="progTop"><b>${kind==='inl'?'Har lämnat in':'Har gissat'}: ${n} av ${tot}</b>${tot&&n>=tot?'<span class="badge">Alla klara!</span>':''}</div>
     <div class="meter"><i style="width:${pct}%"></i></div>
-    <div class="chips">${all.map(p=>{const ok=done.includes(p);return `<span class="chip ${ok?'ok':'wait'}">${ok?'✓ ':''}${esc(p)}</span>`}).join('')}</div></div>`;
+    <div class="chips">${kind==='inl'?'':all.map(p=>{const ok=done.includes(p);return `<span class="chip ${ok?'ok':'wait'}">${ok?'✓ ':''}${esc(p)}</span>`}).join('')}</div></div>`;
 }
 
 // Firebase-adapter: ger appen samma enkla db-gränssnitt som originalversionen
