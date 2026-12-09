@@ -161,7 +161,7 @@ details.host summary{cursor:pointer;min-height:48px;display:flex;align-items:cen
   <div id="board"></div>
   <div id="host"></div>
 </div></main>
-<p class="note" style="text-align:center;padding:0 0 28px;margin:0">Version blandad ordning</p>
+<p class="note" style="text-align:center;padding:0 0 28px;margin:0">Version utan namnval</p>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
@@ -212,6 +212,8 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 function isoWeek(d=new Date()){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const day=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-day);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
 
 function okLink(u){try{const x=new URL(String(u).trim());return x.protocol==='https:'&&(/(^|\.)spotify\.com$/.test(x.hostname)||x.hostname==='spotify.link')}catch(e){return false}}
+// Sekunder in i låten där Spotify-spelaren försöker börja. Sätt 0 för att börja från början.
+const EMBED_START=5;
 const MOBILE=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 function spId(u){try{const m=/\/(track|album|playlist|episode|show|artist)\/([A-Za-z0-9]+)/.exec(new URL(u).pathname);return m?{type:m[1],id:m[2]}:null}catch(e){return null}}
 function playBtn(u,n){
@@ -229,7 +231,7 @@ document.addEventListener('click',e=>{
   for(const o of document.querySelectorAll('button.play[aria-expanded="true"]')){o.setAttribute('aria-expanded','false');o.parentElement.querySelector('.embed').innerHTML=''}
   if(isOpen)return;
   const f=document.createElement('iframe');
-  f.src=`https://open.spotify.com/embed/${encodeURIComponent(btn.dataset.type)}/${encodeURIComponent(btn.dataset.id)}?utm_source=generator&theme=0`;
+  f.src=`https://open.spotify.com/embed/${encodeURIComponent(btn.dataset.type)}/${encodeURIComponent(btn.dataset.id)}?utm_source=generator&theme=0&t=${EMBED_START}`;
   f.height=(btn.dataset.type==='track'||btn.dataset.type==='episode')?'152':'352';f.title='Spotify-spelare';
   f.allow='autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture';
   box.appendChild(f);btn.setAttribute('aria-expanded','true');
@@ -285,12 +287,12 @@ function renderMain(){
   } else if(G.phase==='revealing'){
     m.innerHTML='<div class="panel empty"><div class="big">Trumvirvel…</div><p class="lead">Facit räknas fram.</p></div>';
   } else if(G.phase==='guess'){
-    const me=ls.get('vl-name')||myGuess[r]?.name||mine?.name||'';
-    const picks=savedPicks(me)||{};
+    const me=mine?.name||myGuess[r]?.name||'';
+    const picks=savedPicks()||{};
     m.innerHTML=`<div class="panel"><h2>Vem la in vilken låt?</h2>
-      <p class="lead">Lyssna, välj ett namn under varje låt och spara. Du kan ändra ända tills facit avslöjas.</p>
-      <label for="gme">Vem är du?</label>${nameSelect('gme',me)}
-      <p class="cheat"><b>Välj ditt eget namn.</b> Den som väljer någon annans för att snoka i deras gissningar är en ynklig fuskare utan heder, och fuskare är de första som offras när Mörkrets härskare kräver blod.</p>
+      <p class="lead">Lyssna, välj ett namn under varje låt och spara. Du kan ändra dina val på den här enheten tills facit avslöjas.</p>
+      ${me?`<p class="note">Du gissar som <b>${esc(me)}</b>.</p>`:`<label for="gme">Du lämnade inte in någon låt. Vem är du?</label>${nameSelect('gme','')}
+      <p class="cheat"><b>Välj ditt eget namn.</b> Den som väljer någon annans är en ynklig fuskare utan heder, och fuskare är de första som offras när Mörkrets härskare kräver blod.</p>`}
       <p class="note" id="gLoaded"></p>
       <p class="note" id="gProg"></p><div class="meter"><i id="gBar" style="width:0"></i></div></div>
       <div class="tapes">${songs.map((s,i)=>{const own=mine&&mine.songId===s.id;return `<div class="tape ${own?'own':''}"><div class="num">${i+1}</div><div>
@@ -301,8 +303,8 @@ function renderMain(){
       <p class="msg" id="gMsg"></p></div>`;
     $('saveG').onclick=saveGuess;
     for(const s of document.querySelectorAll('select[data-song]'))s.onchange=()=>{gDirty=true;progress()};
-    $('gme').onchange=()=>{ls.set('vl-name',$('gme').value);fillPicks($('gme').value)};
-    gDirty=false;fillPicks(me);
+    gDirty=false;fillPicks();
+    if(gNote&&gNoteR===r)say('gMsg',gNote,'good');
   } else {
     const res=results.find(x=>x.id===r);
     if(!res){m.innerHTML='<div class="panel"><p class="note">Facit laddas…</p></div>';return}
@@ -497,7 +499,7 @@ function renderBoard(){
 
 function renderHost(){
   if(!isAdmin){$('host').innerHTML='';return}
-  const sig=JSON.stringify([G,prog,Object.keys(gByName)]);if(sig===sigHost){counts();return}sigHost=sig;
+  const sig=JSON.stringify([G,prog]);if(sig===sigHost){counts();return}sigHost=sig;
   const ph=G?.phase,next='Vecka '+isoWeek();
   $('host').innerHTML=`<details class="panel host" id="hostBox" ${!G||hostOpen?'open':''}><summary>Kontrollpanel</summary>
     <p class="note">Alla deltagare kan styra quizet härifrån. Omgången avslutas med Avslöja på fredag. Sedan vilar appen tills någon startar en ny vecka på måndag. Inlämnade låtar: <b class="cnt">${songs.length}</b></p>
@@ -572,34 +574,31 @@ async function submitSong(){
 }
 
 async function saveGuess(){
-  const name=$('gme').value,r=rk();
-  if(!name)return say('gMsg','Välj ditt namn högst upp.','err');
+  const r=rk(),name=guessName();
+  if(!name)return say('gMsg','Välj ditt namn först.','err');
   const picks={};for(const s of document.querySelectorAll('select[data-song]'))if(s.value)picks[s.dataset.song]=s.value;
   const used=Object.values(picks),dup=used.find((v,i)=>used.indexOf(v)!==i);
   if(dup)return say('gMsg',`${dup} är vald på flera låtar. Varje person la in en låt.`,'err');
   $('saveG').disabled=true;say('gMsg','Sparar…');
   try{
-    await db.doc('game/'+guessDocId(name)).set({kind:'giss',round:G.round,name,picks,at:Date.now(),by:uid||''});
+    const gr=db.doc('guesses/'+uid);const cur=(await gr.get()).data()||{};
+    await gr.set({rounds:{...(cur.rounds||{}),[r]:{name,picks,at:Date.now()}}});
     ls.set('vl-name',name);gDirty=false;await markProgress('giss',name);
-    say('gMsg',`Sparat som ${name}. Du kan ändra tills facit avslöjas.`,'good');
+    gNote=`Sparat som ${name}. Du kan ändra dina val på den här enheten tills facit avslöjas.`;gNoteR=r;
+    say('gMsg',gNote,'good');
   }catch(e){say('gMsg','Kunde inte spara: '+(e?.message||e),'err')}
-  $('saveG').disabled=false;
+  if($('saveG'))$('saveG').disabled=false;
 }
 
-// Gissningar sparas per namn (inte per mobil), så man når sina svar från vilken enhet som helst.
-let gByName={},unGiss=null,gDirty=false;
-function nameHash(n){let h=5381;for(const c of n.toLowerCase())h=((h*33)^c.codePointAt(0))>>>0;return h.toString(36)}
-const guessDocId=name=>'giss-r'+G.round+'-'+nameHash(name);
-function savedPicks(name){
-  if(!name)return null;
-  if(gByName[name])return gByName[name].picks||{};
-  const old=myGuess[rk()];return old&&old.name===name?old.picks||{}:null;
-}
-function fillPicks(name){
-  const p=savedPicks(name);
+// Gissningar sparas per enhet (webbläsarens konto), aldrig per namn. Det går alltså inte att välja ett namn och se någons gissningar.
+let gDirty=false,gNote='',gNoteR='';
+function savedPicks(){const g=myGuess[rk()];return g&&g.picks?g.picks:null}
+function guessName(){const r=rk();return myKey[r]?.name||myGuess[r]?.name||($('gme')?$('gme').value:'')}
+function fillPicks(){
+  const p=savedPicks();
   for(const s of document.querySelectorAll('select[data-song]'))s.value=(p&&p[s.dataset.song])||'';
   const el=$('gLoaded');
-  if(el)el.textContent=!name?'':p?`Dina sparade gissningar som ${name} är inladdade. Ändra och spara igen om du vill.`:`Inga sparade gissningar för ${name} än.`;
+  if(el)el.textContent=p?'Dina sparade gissningar är inladdade. Ändra och spara igen om du vill.':'';
   progress();
 }
 
@@ -637,10 +636,11 @@ async function reveal(){
     for(const d of (await db.collection('keys').get()).docs){const k=d.data()?.rounds?.[r];if(k?.songId)owner[k.songId]=k.name}
     const list=songs.map((s,i)=>({id:s.id,n:i+1,url:s.url,name:owner[s.id]||''}));
     const scores=[];
-    // Gissningar: äldre sparade per mobil (guesses/), nyare per namn (game/giss-…). Nyare vinner.
-    const gmap={};
-    try{for(const d of (await db.collection('guesses').get()).docs){const g=d.data()?.rounds?.[r];if(g?.name)gmap[g.name]=g.picks||{}}}catch(e){}
-    for(const d of (await db.collection('game').where('kind','==','giss').where('round','==',G.round).get()).docs){const x=d.data();if(x?.name)gmap[x.name]=x.picks||{}}
+    // Gissningar sparas nu per enhet (guesses/). Sådana som sparades per namn tidigare i veckan (game/giss-…) räknas också. Den senast sparade gäller.
+    const gmap={},gat={};
+    const put=(name,picks,at)=>{if(name&&(gat[name]===undefined||(at||0)>=gat[name])){gmap[name]=picks||{};gat[name]=at||0}};
+    try{for(const d of (await db.collection('guesses').get()).docs){const g=d.data()?.rounds?.[r];if(g?.name)put(g.name,g.picks,g.at)}}catch(e){}
+    for(const d of (await db.collection('game').where('kind','==','giss').where('round','==',G.round).get()).docs){const x=d.data();if(x?.name)put(x.name,x.picks,x.at)}
     for(const [gname,gpicks] of Object.entries(gmap)){
       const g={name:gname,picks:gpicks};
       let points=0,max=0;
@@ -670,12 +670,6 @@ function watchSongs(){
   unSongs=db.collection('songs').where('round','==',G.round).onSnapshot(s=>{songs=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>songOrder(a.id,G?.round)-songOrder(b.id,G?.round)||(a.id<b.id?-1:1));renderAll()},e=>say('hMsg','Låtar: '+e.message,'err'));
   if(unProg)unProg();prog={};
   unProg=db.doc(progPath()).onSnapshot(s=>{prog=s.data()||{};renderProg();renderHost()},()=>{});
-  if(unGiss)unGiss();gByName={};
-  unGiss=db.collection('game').where('kind','==','giss').where('round','==',G.round).onSnapshot(s=>{
-    gByName={};for(const d of s.docs){const x=d.data();if(x?.name)gByName[x.name]=x}
-    if(G?.phase==='guess'&&$('gme')&&!gDirty)fillPicks($('gme').value);
-    renderProg();renderHost();
-  },()=>{});
 }
 
 // Vilka som har lämnat in / gissat denna omgång. Bara namn, aldrig vilken låt.
@@ -689,7 +683,7 @@ async function markProgress(kind,name){
   }catch(e){}
 }
 function progStat(kind){
-  const done=[...new Set([...Object.values(prog[kind]||{}),...(kind==='giss'?Object.keys(gByName):[])])];
+  const done=[...new Set(Object.values(prog[kind]||{}))];
   const all=[...new Set([...(G?.players||[]),...done])];
   const missing=all.filter(p=>!done.includes(p));
   return {done,all,missing,n:all.length-missing.length,tot:all.length};
